@@ -519,3 +519,62 @@ describe('Statistik', () => {
     expect(rank(memberStats(s), (x) => x.reliability).length).toBe(2); // nur wer je zugesagt hat
   });
 });
+
+describe('Vorschläge: Was machen wir?', () => {
+  const start = () => { const { s, ids, admin } = setup(); return { s, ids, admin, ev: series(s)[0] }; };
+
+  it('Vorschlag zählt die eigene Stimme, Mehrfachstimmen erlaubt, nochmal tippen nimmt zurück', () => {
+    const { s, ids, ev } = start();
+    let t = A.addProposal(s, ctxOf(ids[1]), ev.id, { title: '  Bowling  ' });
+    t = A.addProposal(t, { actor: ids[2], now: new Date(NOW.getTime() + 60_000) }, ev.id, { title: 'Schafkopf', note: 'Karten bringe ich mit' });
+    const [bowl, schaf] = t.proposals;
+    expect(bowl.title).toBe('Bowling');
+    t = A.voteProposal(t, ctxOf(ids[0]), schaf.id);
+    t = A.voteProposal(t, ctxOf(ids[0]), bowl.id);
+    t = A.voteProposal(t, ctxOf(ids[3]), schaf.id);
+    expect(A.proposalsOf(t, ev.id).map((x) => [x.p.title, x.voters.length])).toEqual([['Schafkopf', 3], ['Bowling', 2]]);
+    t = A.voteProposal(t, ctxOf(ids[3]), schaf.id);
+    expect(A.proposalsOf(t, ev.id).map((x) => x.voters.length)).toEqual([2, 2]);
+    expect(A.proposalsOf(t, ev.id)[0].p.title).toBe('Bowling'); // Gleichstand → älterer zuerst
+  });
+
+  it('Prüfungen: leer, zu lang, doppelt, fremd bearbeiten, nach Abschluss', () => {
+    const { s, ids, admin, ev } = start();
+    expect(() => A.addProposal(s, ctxOf(ids[1]), ev.id, { title: ' ' })).toThrow(/beschreiben/);
+    expect(() => A.addProposal(s, ctxOf(ids[1]), ev.id, { title: 'x'.repeat(81) })).toThrow(/kürzer/);
+    let t = A.addProposal(s, ctxOf(ids[1]), ev.id, { title: 'Bowling' });
+    expect(() => A.addProposal(t, ctxOf(ids[2]), ev.id, { title: 'bowling' })).toThrow(/schon vorgeschlagen/);
+    const p = t.proposals[0];
+    expect(() => A.updateProposal(t, ctxOf(ids[2]), p.id, { title: 'Kegeln' })).toThrow(/eigene/);
+    expect(() => A.deleteProposal(t, ctxOf(ids[2]), p.id)).toThrow(/eigene/);
+    t = A.updateProposal(t, ctxOf(ids[1]), p.id, { title: 'Kegeln', note: 'Bahn 3' });
+    expect([t.proposals[0].title, t.proposals[0].note]).toEqual(['Kegeln', 'Bahn 3']);
+    t = A.closeEvent(t, ctxOf(admin), ev.id, ids);
+    expect(() => A.voteProposal(t, ctxOf(ids[2]), p.id)).toThrow(/abgeschlossen/);
+    expect(() => A.addProposal(t, ctxOf(ids[2]), ev.id, { title: 'Billard' })).toThrow(/abgeschlossen/);
+  });
+
+  it('Festlegen nur Admin; Löschen räumt Stimmen und Festlegung auf', () => {
+    const { s, ids, admin, ev } = start();
+    let t = A.addProposal(s, ctxOf(ids[1]), ev.id, { title: 'Bowling' });
+    const p = t.proposals[0];
+    t = A.voteProposal(t, ctxOf(ids[2]), p.id);
+    expect(() => A.decideProposal(t, ctxOf(ids[1]), ev.id, p.id)).toThrow(/Admin/);
+    t = A.decideProposal(t, ctxOf(admin), ev.id, p.id);
+    expect(t.events.find((e) => e.id === ev.id)!.decidedProposalId).toBe(p.id);
+    t = A.deleteProposal(t, ctxOf(ids[1]), p.id);
+    expect([t.proposals.length, t.proposalVotes.length, t.events.find((e) => e.id === ev.id)!.decidedProposalId]).toEqual([0, 0, undefined]);
+  });
+
+  it('Event-Ersteller darf festlegen; Termin mit Vorschlägen bleibt bei Serienänderung erhalten', () => {
+    const { s, ids, admin, ev } = start();
+    const r = A.createEvent(s, ctxOf(ids[2]), { type: 'event', title: 'Ausflug', date: '2026-11-21', time: '10:00', location: '', description: '' });
+    let t = A.addProposal(r.state, ctxOf(ids[3]), r.id, { title: 'Wandern' });
+    t = A.decideProposal(t, ctxOf(ids[2]), r.id, t.proposals[0].id);
+    t = A.addProposal(t, ctxOf(ids[1]), ev.id, { title: 'Bowling' });
+    t = A.updateSeries(t, ctxOf(admin), { startDate: ev.date, intervalWeeks: 2, time: '20:00', title: 'Stammtisch' });
+    expect(t.events.some((e) => e.id === ev.id)).toBe(true);
+    const d = A.deleteEvent(t, ctxOf(ids[2]), r.id);
+    expect(d.proposals.map((p) => p.title)).toEqual(['Bowling']);
+  });
+});

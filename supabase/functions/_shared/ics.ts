@@ -63,6 +63,7 @@ function eventLines(s: State, ev: StEvent, memberId: string, appUrl: string, sta
   const desc = [
     cancelled ? `Abgesagt${ev.cancelReason ? `: ${ev.cancelReason}` : ''}` : ev.status === 'closed' ? 'Abgeschlossen' : `${RSVP_TEXT[rsvp]} · ${yes} Zusage${yes === 1 ? '' : 'n'}`,
     !ev.location && ev.status === 'planned' ? 'Ort noch offen' : '',
+    ev.decidedProposalId ? `Programm: ${s.proposals.find((p) => p.id === ev.decidedProposalId)?.title ?? ''}` : '',
     ev.description,
     `In der App: ${appUrl}#termin-${ev.id}`,
   ].filter(Boolean).join('\n');

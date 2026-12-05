@@ -85,6 +85,23 @@ await expectErr(`insert into media_comments values ('gA','c3','f1','m2','',now()
 await db.exec(`delete from media_assets where group_id = 'gA' and id = 'f1'`);
 ok((await rows(`select count(*)::int n from media_votes where group_id = 'gA'`))[0].n === 0 && (await rows(`select count(*)::int n from media_comments where group_id = 'gA'`))[0].n === 0, 'Foto gelöscht → Bewertungen und Kommentare weg');
 
+console.log('\nVorschläge & Abstimmung');
+await db.exec(`insert into event_proposals values ('gA','v1','t1','m1','Bowling','',null,now(),now()), ('gB','v9','t9','m9','geheim','',null,now(),now());
+  insert into proposal_votes values ('gA','v1','m2',now()), ('gB','v9','m9',now());
+  update events set decided_proposal_id = 'v1' where id = 't1';`);
+await as(U2);
+ok((await rows('select id from event_proposals')).map((r) => r.id).join() === 'v1', 'Vorschläge nur der eigenen Gruppe sichtbar');
+ok((await rows('select proposal_id from proposal_votes')).map((r) => r.proposal_id).join() === 'v1', 'Stimmen nur der eigenen Gruppe sichtbar');
+const st2 = (await rows(`select group_state('gA') as s`))[0].s;
+ok(st2.event_proposals.length === 1 && st2.proposal_votes.length === 1 && st2.media_votes !== undefined, 'Gruppenzustand enthält Vorschläge, Stimmen und weiterhin Foto-Daten');
+await expectErr(`insert into proposal_votes values ('gA','v1','m1',now())`, /permission denied/, 'Keine direkten Stimmen');
+await expectErr(`update event_proposals set title = 'x'`, /permission denied/, 'Vorschläge nicht direkt änderbar');
+await db.exec('reset role');
+await expectErr(`insert into event_proposals values ('gA','v2','t1','m1','',''  ,null,now(),now())`, /check constraint/, 'Leerer Vorschlag abgelehnt');
+await expectErr(`insert into event_proposals values ('gA','v3','t1','m1','${'x'.repeat(81)}','',null,now(),now())`, /check constraint/, 'Zu langer Vorschlag abgelehnt');
+await db.exec(`delete from event_proposals where group_id = 'gA' and id = 'v1'`);
+ok((await rows(`select count(*)::int n from proposal_votes where group_id = 'gA'`))[0].n === 0, 'Vorschlag gelöscht → Stimmen weg');
+
 console.log('\nKalender-Abo');
 await as(U1);
 await expectErr('select * from calendar_tokens', /permission denied/, 'Kalender-Links sind für App-Nutzer unsichtbar');

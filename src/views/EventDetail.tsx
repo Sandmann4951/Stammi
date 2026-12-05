@@ -10,6 +10,7 @@ import { goBack, useStore } from '../store';
 import { Avatar, Empty, Field, fmtDateTime, fmtRange, Icon, memberName, MemberPicker, Money, Pill, Section, Sheet, timeText, whenText } from '../ui';
 import { BackButton, LocationEditor, PayerCard, RsvpButtons, StatusPill, TypeTag } from './common';
 import { Gallery } from './Gallery';
+import { Proposals } from './Proposals';
 
 export function EventDetail({ id }: { id: string }) {
   const { state, me, admin, today, run } = useStore();
@@ -65,6 +66,7 @@ export function EventDetail({ id }: { id: string }) {
 
       {ev.status === 'closed' ? <Settlement ev={ev} /> : ev.status === 'planned' && <Participation ev={ev} />}
       {ev.status === 'planned' && ev.type === 'stammtisch' && <PayerCard ev={ev} />}
+      {ev.status !== 'cancelled' && <Proposals ev={ev} />}
 
       {ev.status !== 'cancelled' && <Expenses ev={ev} onAdd={() => setExp(true)} />}
       <Notes ev={ev} />

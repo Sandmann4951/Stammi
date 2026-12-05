@@ -37,6 +37,11 @@ beforeAll(async () => {
   state = A.voteMedia(state, c1, 'fdbtest01', 1);
   state = A.addMediaComment(state, c1, 'fdbtest01', 'Bestes Foto!');
   state = A.setEventCover(state, c0, ev.id, 'fdbtest02');
+  // Vorschläge mit Stimmen und Festlegung an einem geplanten Termin
+  const next = state.events.find((e) => e.status === 'planned')!;
+  state = A.addProposal(state, c1, next.id, { title: 'Bowling', note: 'Bahn reservieren' });
+  state = A.voteProposal(state, c0, state.proposals[0].id);
+  state = A.decideProposal(state, c0, next.id, state.proposals[0].id);
   for (const u of [...UID, OUTSIDER]) await pg.query('insert into auth.users (id) values ($1)', [u]);
 });
 

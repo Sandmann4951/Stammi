@@ -4,7 +4,7 @@
 
 import {
   DomainError, POT,
-  type Attendance, type Cents, type EventType, type ISODate, type Idea, type IdeaComment, type IdeaStatus, type MediaAsset, type MediaComment, type Leg,
+  type Attendance, type Cents, type EventType, type ISODate, type Idea, type IdeaComment, type IdeaStatus, type MediaAsset, type MediaComment, type Proposal, type Leg,
   type LedgerEntry, type Member, type Rsvp, type SeriesRule, type State, type StEvent,
 } from './types.ts';
 import { activeEntries, activeMembers, cycleInfo, potBalance, CONTRIBUTION_PER_MEMBER, MEETINGS_PER_CYCLE, PAYOUT_PER_MEETING } from './finance.ts';
@@ -90,7 +90,7 @@ export function createGroup(name: string, admin: { name: string; email: string; 
     schema: 2,
     group: { id: uid('g'), name: name.trim() || 'Stammtisch', createdAt: now.toISOString() },
     members: [{ id: adminId, name: admin.name.trim(), email: admin.email.trim(), role: 'admin', status: 'active', joinedAt: now.toISOString(), order: 0, userId: admin.userId }],
-    invitations: [], series: null, events: [], attendance: [], expenses: [], notes: [], media: [], mediaComments: [], mediaVotes: [], ideas: [], ideaComments: [], ideaVotes: [], ledger: [],
+    invitations: [], series: null, events: [], attendance: [], expenses: [], notes: [], media: [], mediaComments: [], mediaVotes: [], proposals: [], proposalVotes: [], ideas: [], ideaComments: [], ideaVotes: [], ledger: [],
     currentUserId: adminId,
   };
 }
@@ -149,7 +149,8 @@ export function updateSeries(state: State, ctx: Ctx, rule: SeriesRule): State {
   // Termine mit Inhalt bleiben. Stornierte Auslagen ohne Buchung zählen nicht – sie werden mit dem Termin entfernt.
   const touched = (id: string) =>
     state.notes.some((n) => n.eventId === id) || state.media.some((m) => m.eventId === id) ||
-    state.expenses.some((x) => x.eventId === id && !x.voidedAt) || state.ledger.some((l) => l.eventId === id);
+    state.expenses.some((x) => x.eventId === id && !x.voidedAt) || state.ledger.some((l) => l.eventId === id) ||
+    state.proposals.some((p) => p.eventId === id);
   const removeIds = new Set(state.events
     .filter((e) => e.originalSeriesDate && !e.detached && e.status === 'planned' && e.date > t && !touched(e.id))
     .map((e) => e.id));
@@ -265,6 +266,7 @@ export function deleteEvent(state: State, ctx: Ctx, id: string): State {
     expenses: state.expenses.filter((x) => x.eventId !== id),
     notes: state.notes.filter((n) => n.eventId !== id),
     ...withoutMedia(state, state.media.filter((m) => m.eventId === id).map((m) => m.id)),
+    ...withoutProposals(state, state.proposals.filter((p) => p.eventId === id).map((p) => p.id)),
     ideas: state.ideas.map((i) => (i.eventId === id ? { ...i, eventId: undefined, status: i.status === 'planned' ? 'open' : i.status } : i)),
   };
 }
@@ -718,6 +720,95 @@ export function planIdea(state: State, ctx: Ctx, ideaId: string, input: Omit<Eve
   if (!idea) throw new DomainError('Idee nicht gefunden.');
   const r = createEvent(state, ctx, { ...input, type: 'event', ideaId });
   return { state: updateIdea(r.state, ctx, ideaId, { eventId: r.id, status: 'planned' }), id: r.id };
+}
+
+// ---------- Vorschläge: Was machen wir? ----------
+const MAX_PROPOSAL = 80;
+function withoutProposals(state: State, ids: string[]): Pick<State, 'proposals' | 'proposalVotes'> {
+  const gone = new Set(ids);
+  return { proposals: state.proposals.filter((p) => !gone.has(p.id)), proposalVotes: state.proposalVotes.filter((v) => !gone.has(v.proposalId)) };
+}
+function getProposal(state: State, id: string): Proposal {
+  const p = state.proposals.find((x) => x.id === id);
+  if (!p) throw new DomainError('Vorschlag nicht gefunden – vielleicht wurde er gerade gelöscht.');
+  return p;
+}
+function requireOpenForProposals(ev: StEvent) {
+  if (ev.status === 'cancelled') throw new DomainError('Der Termin ist abgesagt.');
+  if (ev.status === 'closed') throw new DomainError('Der Termin ist schon abgeschlossen.');
+}
+function cleanTitle(state: State, eventId: string, title: string, except?: string) {
+  const t = title.trim().replace(/\s+/g, ' ');
+  if (!t) throw new DomainError('Was schlägst du vor? Bitte kurz beschreiben.');
+  if (t.length > MAX_PROPOSAL) throw new DomainError(`Bitte kürzer fassen (max. ${MAX_PROPOSAL} Zeichen) – Details passen in die Notiz.`);
+  if (state.proposals.some((p) => p.eventId === eventId && p.id !== except && p.title.toLowerCase() === t.toLowerCase()))
+    throw new DomainError('Das wurde schon vorgeschlagen – stimm einfach mit ab.');
+  return t;
+}
+/** Wer darf festlegen, was gemacht wird: Admin oder wer das Event angelegt hat. */
+export function canDecide(state: State, actor: string, ev: StEvent) {
+  return canEditEvent(state, { actor, now: new Date(0) }, ev);
+}
+/** Vorschlag einbringen; wer vorschlägt, stimmt gleich dafür. */
+export function addProposal(state: State, ctx: Ctx, eventId: string, input: { title: string; note?: string; ideaId?: string }): State {
+  requireMember(state, ctx);
+  const ev = getEvent(state, eventId);
+  requireOpenForProposals(ev);
+  if (input.ideaId && !state.ideas.some((i) => i.id === input.ideaId)) throw new DomainError('Idee nicht gefunden.');
+  const p: Proposal = {
+    id: uid('v'), eventId, authorId: ctx.actor, title: cleanTitle(state, eventId, input.title), note: (input.note ?? '').trim().slice(0, 500),
+    ideaId: input.ideaId || undefined, createdAt: iso(ctx), updatedAt: iso(ctx),
+  };
+  return { ...state, proposals: [...state.proposals, p], proposalVotes: [...state.proposalVotes, { proposalId: p.id, memberId: ctx.actor, createdAt: iso(ctx) }] };
+}
+export function updateProposal(state: State, ctx: Ctx, id: string, patch: { title?: string; note?: string }): State {
+  requireMember(state, ctx);
+  const p = getProposal(state, id);
+  if (p.authorId !== ctx.actor) throw new DomainError('Nur eigene Vorschläge lassen sich bearbeiten.');
+  requireOpenForProposals(getEvent(state, p.eventId));
+  const title = patch.title === undefined ? p.title : cleanTitle(state, p.eventId, patch.title, p.id);
+  const note = patch.note === undefined ? p.note : patch.note.trim().slice(0, 500);
+  return { ...state, proposals: state.proposals.map((x) => (x.id === id ? { ...x, title, note, updatedAt: iso(ctx) } : x)) };
+}
+export function deleteProposal(state: State, ctx: Ctx, id: string): State {
+  const p = state.proposals.find((x) => x.id === id);
+  if (!p) return state;
+  const ev = getEvent(state, p.eventId);
+  if (p.authorId !== ctx.actor && !canDecide(state, ctx.actor, ev)) throw new DomainError('Nur eigene Vorschläge lassen sich löschen.');
+  requireOpenForProposals(ev);
+  return {
+    ...state, ...withoutProposals(state, [id]),
+    events: state.events.map((e) => (e.decidedProposalId === id ? { ...e, decidedProposalId: undefined } : e)),
+  };
+}
+/** Stimme setzen oder zurücknehmen. Mehrere Vorschläge pro Person sind erlaubt. */
+export function voteProposal(state: State, ctx: Ctx, id: string): State {
+  requireMember(state, ctx);
+  const p = getProposal(state, id);
+  requireOpenForProposals(getEvent(state, p.eventId));
+  const has = state.proposalVotes.some((v) => v.proposalId === id && v.memberId === ctx.actor);
+  return {
+    ...state,
+    proposalVotes: has
+      ? state.proposalVotes.filter((v) => !(v.proposalId === id && v.memberId === ctx.actor))
+      : [...state.proposalVotes, { proposalId: id, memberId: ctx.actor, createdAt: iso(ctx) }],
+  };
+}
+/** Festlegen, was gemacht wird (null = wieder offen). */
+export function decideProposal(state: State, ctx: Ctx, eventId: string, proposalId: string | null): State {
+  requireMember(state, ctx);
+  const ev = getEvent(state, eventId);
+  if (!canDecide(state, ctx.actor, ev)) throw new DomainError(ev.type === 'stammtisch' ? 'Festlegen darf der Admin.' : 'Festlegen darf der Admin oder wer das Event angelegt hat.');
+  requireOpenForProposals(ev);
+  if (proposalId !== null && getProposal(state, proposalId).eventId !== eventId) throw new DomainError('Der Vorschlag gehört zu einem anderen Termin.');
+  return { ...state, events: state.events.map((e) => (e.id === eventId ? { ...e, decidedProposalId: proposalId ?? undefined } : e)) };
+}
+/** Vorschläge eines Termins mit Stimmen, beliebteste zuerst (bei Gleichstand der ältere). */
+export function proposalsOf(state: State, eventId: string) {
+  return state.proposals
+    .filter((p) => p.eventId === eventId)
+    .map((p) => ({ p, voters: byOrder(state, state.proposalVotes.filter((v) => v.proposalId === p.id).map((v) => v.memberId)) }))
+    .sort((a, b) => b.voters.length - a.voters.length || a.p.createdAt.localeCompare(b.p.createdAt) || a.p.id.localeCompare(b.p.id));
 }
 
 // ---------- Mitglieder & Einladungen ----------

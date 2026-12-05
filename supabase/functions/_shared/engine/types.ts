@@ -63,6 +63,8 @@ export interface StEvent {
   cancelReason?: string;
   /** Titelbild: ein Foto dieses Termins (sonst wird automatisch eins gewählt). */
   coverMediaId?: string;
+  /** Festgelegter Vorschlag (Was machen wir?) */
+  decidedProposalId?: string;
 }
 
 export type Rsvp = 'yes' | 'no' | 'open';
@@ -122,6 +124,25 @@ export interface MediaVote {
   memberId: string;
   value: 1 | -1;
   updatedAt: ISODateTime;
+}
+
+/** Vorschlag für einen Termin: Was machen wir? */
+export interface Proposal {
+  id: string;
+  eventId: string;
+  authorId: string;
+  title: string;
+  note: string;
+  ideaId?: string;
+  createdAt: ISODateTime;
+  updatedAt: ISODateTime;
+}
+
+/** Stimme für einen Vorschlag (jede Person kann für mehrere Vorschläge stimmen). */
+export interface ProposalVote {
+  proposalId: string;
+  memberId: string;
+  createdAt: ISODateTime;
 }
 
 export interface ChecklistItem {
@@ -215,6 +236,8 @@ export interface State {
   media: MediaAsset[];
   mediaComments: MediaComment[];
   mediaVotes: MediaVote[];
+  proposals: Proposal[];
+  proposalVotes: ProposalVote[];
   ideas: Idea[];
   ideaComments: IdeaComment[];
   ideaVotes: IdeaVote[];
