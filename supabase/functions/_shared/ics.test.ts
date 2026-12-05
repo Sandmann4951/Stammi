@@ -37,11 +37,14 @@ describe('Kalender-Abo (ICS)', () => {
     s = A.setEventLocation(s, ctx(admin), a.id, 'Gasthof Post, Hauptstr. 1');
     s = A.updateEvent(s, ctx(admin), a.id, { endTime: '23:30' });
     s = A.cancelEvent(s, ctx(admin), b.id, 'Feiertag');
+    s = A.addProposal(s, ctx(admin), a.id, { title: 'Schafkopf' });
+    s = A.decideProposal(s, ctx(admin), a.id, s.proposals[0].id);
     const [ea, eb] = vevents(buildIcs(s, admin, 'https://app/', NOW));
     expect(ea).toContain('LOCATION:Gasthof Post\\, Hauptstr. 1');
     expect(ea).toContain('Du bist dabei · 1 Zusage');
     expect(ea).toContain('DTEND;TZID=Europe/Berlin:20261102T233000');
     expect(ea).toContain('STATUS:CONFIRMED');
+    expect(ea).toContain('Programm: Schafkopf');
     expect(eb).toContain('SUMMARY:Abgesagt: Stammtisch');
     expect(eb).toContain('STATUS:CANCELLED');
     expect(eb).toContain('Abgesagt: Feiertag');

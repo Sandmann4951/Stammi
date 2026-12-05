@@ -48,6 +48,7 @@ Tests auf drei Ebenen: Fachlogik (`engine.test.ts`), Datenbank-Abbildung und Ser
 | `notes` | Notizen und Beschlüsse | |
 | `media_assets` | Foto-Metadaten | Datei in Storage `media/<gruppe>/<termin>/<id>-full.jpg` |
 | `media_comments`, `media_votes` | Kommentare und Daumen je Foto | eine Stimme je Person und Foto; gehen mit dem Foto |
+| `event_proposals`, `proposal_votes` | „Was machen wir?“ je Termin | mehrere Stimmen je Person; `events.decided_proposal_id` = festgelegt |
 | `ideas`, `idea_comments`, `idea_votes` | Ideenpool | eine Stimme je Person und Idee |
 
 Abweichungen vom ursprünglichen Vorschlag der Leistungsbeschreibung:
@@ -67,6 +68,8 @@ Abweichungen vom ursprünglichen Vorschlag der Leistungsbeschreibung:
 | Ausgleichszahlung eintragen, eigene stornieren | ✓ | ✓ |
 | Notizen, Fotos, Ideen, Kommentare, Bewertungen | ✓ (eigene bearbeiten) | ✓ (fremde nur löschen) |
 | Titelbild eines Termins wählen | ✓ | ✓ |
+| Vorschlagen und abstimmen (eigene Vorschläge bearbeiten) | ✓ | ✓ |
+| Vorschlag festlegen (bei Events auch wer es angelegt hat) | ✓ | – |
 | Events anlegen und eigene bearbeiten | ✓ | ✓ |
 | Anwesenheit bestätigen, abrechnen, Abrechnung zurücknehmen | | ✓ |
 | Serie, Absagen, Sonderbuchungen, Anfangsbestand, Einladungen, Rollen | | ✓ |
@@ -149,6 +152,14 @@ wird wieder auf 100 € aufgefüllt. Ein bereits gestarteter, noch nie abgerechn
 Jeder Termin mit Fotos hat ein Titelbild: das ausdrücklich gewählte, sonst das mit den meisten Daumen (hoch minus
 runter), sonst das zuerst hochgeladene (`coverOf`). Es steht groß oben am Termin und als Miniatur in Kalender und
 Chronik. Wird das gewählte Foto gelöscht, springt die Auswahl wieder auf automatisch.
+
+### Was machen wir?
+
+Jeder Termin (geplant) hat Vorschläge. Wer vorschlägt, stimmt automatisch dafür; jede Person kann für beliebig viele
+Vorschläge stimmen (Zustimmungswahl), nochmal tippen nimmt die Stimme zurück. Gleiche Titel sind nicht doppelt
+möglich. Festlegen darf der Admin, bei Events auch wer sie angelegt hat; der festgelegte Vorschlag steht oben, auf der
+Übersicht und im Kalender-Abo („Programm: …“). Nach Abschluss oder Absage ist die Abstimmung zu. Termine mit
+Vorschlägen bleiben bei Serienänderungen erhalten.
 
 ### Statistik
 

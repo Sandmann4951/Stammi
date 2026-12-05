@@ -25,6 +25,8 @@ function migrate(s: any): State | null {
   if (s.schema !== 2) return null;
   s.mediaComments ??= [];
   s.mediaVotes ??= [];
+  s.proposals ??= [];
+  s.proposalVotes ??= [];
   return s as State;
 }
 

@@ -7,6 +7,7 @@ import { ExpenseSheet } from '../forms';
 import { useMediaUrl } from '../media';
 import { go, useStore } from '../store';
 import { Avatar, DateBlock, Empty, fmtDate, fmtRange, Icon, Money, Section, timeText, whenText } from '../ui';
+import { ProposalHint } from './Proposals';
 import { AttendeeStrip, CycleDots, LocationEditor, nextEvent, openClosings, PayerCard, PotMug, RsvpButtons, TypeTag } from './common';
 
 function Thumb({ id, eventId }: { id: string; eventId: string }) {
@@ -68,6 +69,7 @@ export function Dashboard() {
             </div>
           </div>
           <LocationEditor ev={next} />
+          <ProposalHint ev={next} />
           <AttendeeStrip ev={next} />
           <RsvpButtons ev={next} />
         </article>
